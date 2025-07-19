@@ -6,44 +6,44 @@
 
 {% block content %}
 <!-- Financial Summary Cards -->
-<div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-    <div class="bg-white rounded-lg shadow p-6">
-        <div class="flex items-center">
-            <div class="p-3 rounded-full bg-green-100 text-green-600">
-                <i class="fas fa-arrow-up text-2xl"></i>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 mb-8">
+    <div class="bg-white rounded-lg shadow p-4 md:p-6">
+        <div class="flex items-start min-w-0">
+            <div class="p-2 md:p-3 rounded-full bg-green-100 text-green-600 flex-shrink-0">
+                <i class="fas fa-arrow-up text-lg md:text-2xl"></i>
             </div>
-            <div class="ml-4">
+            <div class="ml-3 md:ml-4 min-w-0 flex-1">
                 <p class="text-sm font-medium text-gray-600">Total Revenue</p>
-                <p class="text-2xl font-semibold text-green-600">{{ total_revenue | currency }}</p>
-                <div class="text-xs text-gray-500 mt-1">
-                    Monthly Fees: {{ monthly_fee_payments | currency }} • 
-                    Advance: {{ advance_payments | currency }} • 
-                    Other: {{ regular_payments | currency }}
+                <p class="text-lg md:text-2xl font-semibold text-green-600 truncate" title="{{ total_revenue | currency }}">{{ total_revenue | currency }}</p>
+                <div class="text-xs text-gray-500 mt-1 break-words">
+                    <div class="mb-1">Monthly: {{ monthly_fee_payments | currency }}</div>
+                    <div class="mb-1">Advance: {{ advance_payments | currency }}</div>
+                    <div>Other: {{ regular_payments | currency }}</div>
                 </div>
             </div>
         </div>
     </div>
     
-    <div class="bg-white rounded-lg shadow p-6">
-        <div class="flex items-center">
-            <div class="p-3 rounded-full bg-red-100 text-red-600">
-                <i class="fas fa-arrow-down text-2xl"></i>
+    <div class="bg-white rounded-lg shadow p-4 md:p-6">
+        <div class="flex items-center min-w-0">
+            <div class="p-2 md:p-3 rounded-full bg-red-100 text-red-600 flex-shrink-0">
+                <i class="fas fa-arrow-down text-lg md:text-2xl"></i>
             </div>
-            <div class="ml-4">
+            <div class="ml-3 md:ml-4 min-w-0 flex-1">
                 <p class="text-sm font-medium text-gray-600">Total Expenses</p>
-                <p class="text-2xl font-semibold text-red-600">{{ total_expenses | currency }}</p>
+                <p class="text-lg md:text-2xl font-semibold text-red-600 truncate" title="{{ total_expenses | currency }}">{{ total_expenses | currency }}</p>
             </div>
         </div>
     </div>
     
-    <div class="bg-white rounded-lg shadow p-6">
-        <div class="flex items-center">
-            <div class="p-3 rounded-full {{ 'bg-green-100 text-green-600' if net_profit >= 0 else 'bg-red-100 text-red-600' }}">
-                <i class="fas fa-chart-line text-2xl"></i>
+    <div class="bg-white rounded-lg shadow p-4 md:p-6">
+        <div class="flex items-center min-w-0">
+            <div class="p-2 md:p-3 rounded-full {{ 'bg-green-100 text-green-600' if net_profit >= 0 else 'bg-red-100 text-red-600' }} flex-shrink-0">
+                <i class="fas fa-chart-line text-lg md:text-2xl"></i>
             </div>
-            <div class="ml-4">
+            <div class="ml-3 md:ml-4 min-w-0 flex-1">
                 <p class="text-sm font-medium text-gray-600">Net Profit</p>
-                <p class="text-2xl font-semibold {{ 'text-green-600' if net_profit >= 0 else 'text-red-600' }}">{{ net_profit | currency }}</p>
+                <p class="text-lg md:text-2xl font-semibold {{ 'text-green-600' if net_profit >= 0 else 'text-red-600' }} truncate" title="{{ net_profit | currency }}">{{ net_profit | currency }}</p>
             </div>
         </div>
     </div>

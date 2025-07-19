@@ -1,10 +1,11 @@
 from flask import render_template, request, redirect, url_for, flash, jsonify, make_response
 from app import app, db
-from models import Category, Student, Instructor, InstructorCategory, Payment, Expense
-from forms import CategoryForm, StudentForm, InstructorForm, ExpenseForm, PaymentForm
-from datetime import datetime
+from models import Category, Student, Instructor, InstructorCategory, Payment, Expense, MonthlyFee, FeeReminder
+from forms import CategoryForm, StudentForm, InstructorForm, ExpenseForm, PaymentForm, MonthlyFeeForm, FeePaymentForm, FeeReminderForm
+from datetime import datetime, timedelta
 from sqlalchemy import func
 import logging
+import calendar
 
 @app.route('/')
 def dashboard():
@@ -87,8 +88,10 @@ def students():
 def add_student():
     form = StudentForm()
     if form.validate_on_submit():
-        # Calculate monthly installment (total fee / 6 months)
-        monthly_installment = form.total_fee.data / 6
+        # Calculate monthly installment (total fee - advance payment) / 6 months
+        advance_payment = form.advance_payment.data or 0
+        remaining_fee = form.total_fee.data - advance_payment
+        monthly_installment = remaining_fee / 6
         
         student = Student(
             full_name=form.full_name.data,
@@ -100,13 +103,38 @@ def add_student():
             address=form.address.data,
             category_id=form.category_id.data,
             total_fee=form.total_fee.data,
+            advance_payment=advance_payment,
             monthly_installment=monthly_installment
         )
         db.session.add(student)
+        db.session.flush()  # Get the student ID
+        
+        # Create 6 monthly fee records
+        create_monthly_fees(student)
+        
         db.session.commit()
-        flash('Student added successfully!', 'success')
-        return redirect(url_for('students'))
+        flash('Student added successfully with fee schedule created!', 'success')
+        return redirect(url_for('student_fees', id=student.id))
     return render_template('students/form.html', form=form, title='Add Student')
+
+def create_monthly_fees(student):
+    """Create 6 monthly fee records for a student"""
+    current_month = datetime.now().replace(day=1)
+    
+    for i in range(6):
+        fee_month = current_month + timedelta(days=32 * i)
+        fee_month = fee_month.replace(day=1)
+        
+        # Set due date to the 10th of each month
+        due_date = fee_month.replace(day=10)
+        
+        monthly_fee = MonthlyFee(
+            student_id=student.id,
+            fee_month=fee_month.strftime('%Y-%m'),
+            amount_due=student.monthly_installment,
+            due_date=due_date
+        )
+        db.session.add(monthly_fee)
 
 @app.route('/students/edit/<int:id>', methods=['GET', 'POST'])
 def edit_student(id):
@@ -122,7 +150,15 @@ def edit_student(id):
         student.address = form.address.data
         student.category_id = form.category_id.data
         student.total_fee = form.total_fee.data
-        student.monthly_installment = form.total_fee.data / 6
+        student.advance_payment = form.advance_payment.data or 0
+        remaining_fee = form.total_fee.data - student.advance_payment
+        student.monthly_installment = remaining_fee / 6
+        
+        # Update existing monthly fees with new amount
+        for monthly_fee in student.monthly_fees:
+            if not monthly_fee.is_paid:
+                monthly_fee.amount_due = student.monthly_installment
+        
         db.session.commit()
         flash('Student updated successfully!', 'success')
         return redirect(url_for('students'))
@@ -262,3 +298,125 @@ def delete_expense(id):
     db.session.commit()
     flash('Expense deleted successfully!', 'success')
     return redirect(url_for('finance'))
+
+# Fee Management Routes
+@app.route('/students/<int:id>/fees')
+def student_fees(id):
+    student = Student.query.get_or_404(id)
+    monthly_fees = MonthlyFee.query.filter_by(student_id=id).order_by(MonthlyFee.due_date).all()
+    
+    # Update overdue status
+    current_date = datetime.now()
+    for fee in monthly_fees:
+        if not fee.is_paid and fee.due_date < current_date:
+            fee.is_overdue = True
+    db.session.commit()
+    
+    return render_template('students/fees.html', student=student, monthly_fees=monthly_fees)
+
+@app.route('/students/<int:student_id>/fees/<int:fee_id>/pay', methods=['GET', 'POST'])
+def pay_monthly_fee(student_id, fee_id):
+    student = Student.query.get_or_404(student_id)
+    monthly_fee = MonthlyFee.query.get_or_404(fee_id)
+    form = FeePaymentForm()
+    
+    if form.validate_on_submit():
+        payment_amount = form.amount_paid.data
+        
+        # Update monthly fee
+        monthly_fee.amount_paid = (monthly_fee.amount_paid or 0) + payment_amount
+        if monthly_fee.amount_paid >= monthly_fee.amount_due:
+            monthly_fee.is_paid = True
+            monthly_fee.paid_date = datetime.now()
+        
+        # Create payment record
+        payment = Payment(
+            student_id=student_id,
+            amount=payment_amount,
+            payment_method=form.payment_method.data,
+            notes=f"Monthly fee payment for {monthly_fee.fee_month}"
+        )
+        db.session.add(payment)
+        db.session.commit()
+        
+        flash('Payment recorded successfully!', 'success')
+        return redirect(url_for('student_fees', id=student_id))
+    
+    return render_template('students/pay_fee.html', form=form, student=student, monthly_fee=monthly_fee)
+
+@app.route('/students/<int:student_id>/fees/add', methods=['GET', 'POST'])
+def add_monthly_fee(student_id):
+    student = Student.query.get_or_404(student_id)
+    form = MonthlyFeeForm()
+    
+    if form.validate_on_submit():
+        monthly_fee = MonthlyFee(
+            student_id=student_id,
+            fee_month=form.fee_month.data,
+            amount_due=form.amount_due.data,
+            due_date=form.due_date.data,
+            notes=form.notes.data
+        )
+        db.session.add(monthly_fee)
+        db.session.commit()
+        flash('Monthly fee added successfully!', 'success')
+        return redirect(url_for('student_fees', id=student_id))
+    
+    return render_template('students/add_monthly_fee.html', form=form, student=student)
+
+@app.route('/students/<int:student_id>/fees/<int:fee_id>/reminder', methods=['GET', 'POST'])
+def send_fee_reminder(student_id, fee_id):
+    student = Student.query.get_or_404(student_id)
+    monthly_fee = MonthlyFee.query.get_or_404(fee_id)
+    form = FeeReminderForm()
+    
+    if form.validate_on_submit():
+        reminder = FeeReminder(
+            student_id=student_id,
+            monthly_fee_id=fee_id,
+            reminder_type=form.reminder_type.data,
+            notes=form.notes.data,
+            is_sent=True  # In real app, this would be set after actually sending
+        )
+        db.session.add(reminder)
+        db.session.commit()
+        flash(f'{form.reminder_type.data.title()} reminder sent successfully!', 'success')
+        return redirect(url_for('student_fees', id=student_id))
+    
+    return render_template('students/send_reminder.html', form=form, student=student, monthly_fee=monthly_fee)
+
+@app.route('/fees/overdue')
+def overdue_fees():
+    current_date = datetime.now()
+    overdue_fees = MonthlyFee.query.filter(
+        MonthlyFee.is_paid == False,
+        MonthlyFee.due_date < current_date
+    ).join(Student).order_by(MonthlyFee.due_date).all()
+    
+    return render_template('finance/overdue_fees.html', overdue_fees=overdue_fees)
+
+@app.route('/fees/report')
+def fee_report():
+    # Fee collection statistics
+    total_fees_due = db.session.query(func.sum(MonthlyFee.amount_due)).scalar() or 0
+    total_fees_paid = db.session.query(func.sum(MonthlyFee.amount_paid)).scalar() or 0
+    total_advance_payments = db.session.query(func.sum(Student.advance_payment)).scalar() or 0
+    
+    overdue_count = MonthlyFee.query.filter(
+        MonthlyFee.is_paid == False,
+        MonthlyFee.due_date < datetime.now()
+    ).count()
+    
+    # Monthly breakdown
+    monthly_stats = db.session.query(
+        MonthlyFee.fee_month,
+        func.sum(MonthlyFee.amount_due).label('total_due'),
+        func.sum(MonthlyFee.amount_paid).label('total_paid')
+    ).group_by(MonthlyFee.fee_month).order_by(MonthlyFee.fee_month).all()
+    
+    return render_template('finance/fee_report.html',
+                         total_fees_due=total_fees_due,
+                         total_fees_paid=total_fees_paid,
+                         total_advance_payments=total_advance_payments,
+                         overdue_count=overdue_count,
+                         monthly_stats=monthly_stats)

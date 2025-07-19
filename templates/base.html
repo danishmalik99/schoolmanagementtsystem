@@ -54,6 +54,18 @@
                         Finance
                     </a>
                 </li>
+                <li>
+                    <a href="{{ url_for('overdue_fees') }}" class="flex items-center p-3 rounded hover:bg-blue-800 transition-colors {{ 'bg-blue-800' if 'overdue_fees' in request.endpoint }}">
+                        <i class="fas fa-exclamation-triangle mr-3"></i>
+                        Overdue Fees
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ url_for('fee_report') }}" class="flex items-center p-3 rounded hover:bg-blue-800 transition-colors {{ 'bg-blue-800' if 'fee_report' in request.endpoint }}">
+                        <i class="fas fa-file-invoice-dollar mr-3"></i>
+                        Fee Reports
+                    </a>
+                </li>
             </ul>
         </nav>
         

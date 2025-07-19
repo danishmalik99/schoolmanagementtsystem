@@ -1,5 +1,5 @@
 from flask_wtf import FlaskForm
-from wtforms import StringField, TextAreaField, FloatField, SelectField, IntegerField, DateTimeField
+from wtforms import StringField, TextAreaField, FloatField, SelectField, IntegerField, DateTimeField, BooleanField
 from wtforms.validators import DataRequired, Email, Optional, NumberRange
 from models import Category, Instructor
 
@@ -17,6 +17,7 @@ class StudentForm(FlaskForm):
     address = TextAreaField('Address')
     category_id = SelectField('Course Category', coerce=int, validators=[DataRequired()])
     total_fee = FloatField('Total Fee', validators=[DataRequired(), NumberRange(min=0)])
+    advance_payment = FloatField('Advance Payment', validators=[Optional(), NumberRange(min=0)], default=0.0)
     
     def __init__(self, *args, **kwargs):
         super(StudentForm, self).__init__(*args, **kwargs)
@@ -53,3 +54,27 @@ class PaymentForm(FlaskForm):
         ('online', 'Online')
     ])
     notes = TextAreaField('Notes')
+
+class MonthlyFeeForm(FlaskForm):
+    fee_month = StringField('Fee Month (YYYY-MM)', validators=[DataRequired()])
+    amount_due = FloatField('Amount Due', validators=[DataRequired(), NumberRange(min=0)])
+    due_date = DateTimeField('Due Date', validators=[DataRequired()], format='%Y-%m-%d')
+    notes = TextAreaField('Notes')
+
+class FeePaymentForm(FlaskForm):
+    amount_paid = FloatField('Payment Amount', validators=[DataRequired(), NumberRange(min=0)])
+    payment_method = SelectField('Payment Method', choices=[
+        ('cash', 'Cash'),
+        ('bank_transfer', 'Bank Transfer'),
+        ('card', 'Card'),
+        ('online', 'Online')
+    ])
+    notes = TextAreaField('Payment Notes')
+
+class FeeReminderForm(FlaskForm):
+    reminder_type = SelectField('Reminder Type', choices=[
+        ('email', 'Email'),
+        ('sms', 'SMS'),
+        ('call', 'Phone Call')
+    ])
+    notes = TextAreaField('Reminder Notes')

@@ -62,8 +62,11 @@
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                         <div class="flex space-x-2">
-                            <a href="{{ url_for('edit_student', id=student.id) }}" class="text-blue-600 hover:text-blue-900">
+                            <a href="{{ url_for('edit_student', id=student.id) }}" class="text-blue-600 hover:text-blue-900" title="Edit Student">
                                 <i class="fas fa-edit"></i>
+                            </a>
+                            <a href="{{ url_for('student_fees', id=student.id) }}" class="text-orange-600 hover:text-orange-900" title="Manage Fees">
+                                <i class="fas fa-file-invoice-dollar"></i>
                             </a>
                             <a href="{{ url_for('add_payment', id=student.id) }}" class="text-green-600 hover:text-green-900" title="Add Payment">
                                 <i class="fas fa-money-bill"></i>
@@ -71,7 +74,7 @@
                             <a href="{{ url_for('admission_slip', id=student.id) }}" class="text-purple-600 hover:text-purple-900" title="Print Admission Slip" target="_blank">
                                 <i class="fas fa-print"></i>
                             </a>
-                            <a href="{{ url_for('delete_student', id=student.id) }}" class="text-red-600 hover:text-red-900" onclick="return confirm('Are you sure?')">
+                            <a href="{{ url_for('delete_student', id=student.id) }}" class="text-red-600 hover:text-red-900" onclick="return confirm('Are you sure?')" title="Delete Student">
                                 <i class="fas fa-trash"></i>
                             </a>
                         </div>

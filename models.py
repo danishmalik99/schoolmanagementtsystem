@@ -24,20 +24,42 @@ class Student(db.Model):
     category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=False)
     batch_timing = db.Column(db.DateTime, default=datetime.utcnow)
     total_fee = db.Column(db.Float, nullable=False)
+    advance_payment = db.Column(db.Float, default=0.0)
     monthly_installment = db.Column(db.Float, nullable=False)
     admission_date = db.Column(db.DateTime, default=datetime.utcnow)
     is_active = db.Column(db.Boolean, default=True)
     
     # Relationships
     payments = db.relationship('Payment', backref='student', lazy=True, cascade='all, delete-orphan')
+    monthly_fees = db.relationship('MonthlyFee', backref='student', lazy=True, cascade='all, delete-orphan')
     
     @property
     def total_paid(self):
-        return sum(payment.amount for payment in self.payments)
+        advance = self.advance_payment or 0
+        monthly_payments = sum(fee.amount_paid for fee in self.monthly_fees if fee.amount_paid)
+        return advance + monthly_payments
     
     @property
     def remaining_balance(self):
         return self.total_fee - self.total_paid
+    
+    @property
+    def last_paid_month(self):
+        paid_fees = [fee for fee in self.monthly_fees if fee.is_paid]
+        if paid_fees:
+            return max(paid_fees, key=lambda x: x.due_date).fee_month
+        return None
+    
+    @property
+    def next_due_month(self):
+        unpaid_fees = [fee for fee in self.monthly_fees if not fee.is_paid]
+        if unpaid_fees:
+            return min(unpaid_fees, key=lambda x: x.due_date)
+        return None
+    
+    @property
+    def total_months_due(self):
+        return len([fee for fee in self.monthly_fees if not fee.is_paid])
 
 class Instructor(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -76,6 +98,62 @@ class Expense(db.Model):
     expense_date = db.Column(db.DateTime, default=datetime.utcnow)
     category = db.Column(db.String(50))  # rent, salary, utilities, etc.
     
+class MonthlyFee(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    student_id = db.Column(db.Integer, db.ForeignKey('student.id'), nullable=False)
+    fee_month = db.Column(db.String(7), nullable=False)  # Format: YYYY-MM
+    amount_due = db.Column(db.Float, nullable=False)
+    amount_paid = db.Column(db.Float, default=0.0)
+    due_date = db.Column(db.DateTime, nullable=False)
+    paid_date = db.Column(db.DateTime)
+    is_paid = db.Column(db.Boolean, default=False)
+    is_overdue = db.Column(db.Boolean, default=False)
+    notes = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    @property
+    def remaining_amount(self):
+        return self.amount_due - (self.amount_paid or 0)
+    
+    @property
+    def is_partially_paid(self):
+        return (self.amount_paid or 0) > 0 and (self.amount_paid or 0) < self.amount_due
+    
+    @property
+    def payment_status(self):
+        if self.is_paid:
+            return "Paid"
+        elif self.is_partially_paid:
+            return "Partial"
+        elif self.is_overdue:
+            return "Overdue"
+        else:
+            return "Pending"
+    
+    @property
+    def days_overdue(self):
+        """Calculate how many days the fee is overdue"""
+        if self.is_paid or not self.due_date:
+            return 0
+        today = datetime.now().date()
+        due_date = self.due_date.date() if hasattr(self.due_date, 'date') else self.due_date
+        if due_date < today:
+            return (today - due_date).days
+        return 0
+
+class FeeReminder(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    student_id = db.Column(db.Integer, db.ForeignKey('student.id'), nullable=False)
+    monthly_fee_id = db.Column(db.Integer, db.ForeignKey('monthly_fee.id'), nullable=False)
+    reminder_date = db.Column(db.DateTime, default=datetime.utcnow)
+    reminder_type = db.Column(db.String(20), default='email')  # email, sms, call
+    is_sent = db.Column(db.Boolean, default=False)
+    notes = db.Column(db.Text)
+    
+    # Relationships
+    student = db.relationship('Student', backref='fee_reminders')
+    monthly_fee = db.relationship('MonthlyFee', backref='reminders')
+
 class Revenue(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     source = db.Column(db.String(100), nullable=False)

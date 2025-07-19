@@ -40,5 +40,25 @@ with app.app_context():
     import routes
     import utils
 
+# Add custom template filters
+@app.template_filter('currency')
+def currency_filter(value):
+    """Format number as currency"""
+    if value is None:
+        return "Rs. 0.00"
+    try:
+        return f"Rs. {float(value):,.2f}"
+    except (ValueError, TypeError):
+        return "Rs. 0.00"
+
+@app.template_filter('date')
+def date_filter(value):
+    """Format datetime as date"""
+    if value is None:
+        return ""
+    if hasattr(value, 'strftime'):
+        return value.strftime('%d %b %Y')
+    return str(value)
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)

@@ -13,8 +13,11 @@ def dashboard():
     total_students = Student.query.filter_by(is_active=True).count()
     total_instructors = Instructor.query.filter_by(is_active=True).count()
     
-    # Calculate total revenue from payments
-    total_revenue = db.session.query(func.sum(Payment.amount)).scalar() or 0
+    # Calculate total revenue from all sources
+    regular_payments = db.session.query(func.sum(Payment.amount)).scalar() or 0
+    monthly_fee_payments = db.session.query(func.sum(MonthlyFee.amount_paid)).scalar() or 0
+    advance_payments = db.session.query(func.sum(Student.advance_payment)).scalar() or 0
+    total_revenue = regular_payments + monthly_fee_payments + advance_payments
     
     # Calculate total expenses
     total_expenses = db.session.query(func.sum(Expense.amount)).scalar() or 0
@@ -247,8 +250,12 @@ def delete_instructor(id):
 # Finance Routes
 @app.route('/finance')
 def finance():
-    # Calculate financial statistics
-    total_revenue = db.session.query(func.sum(Payment.amount)).scalar() or 0
+    # Calculate financial statistics - include all revenue sources
+    regular_payments = db.session.query(func.sum(Payment.amount)).scalar() or 0
+    monthly_fee_payments = db.session.query(func.sum(MonthlyFee.amount_paid)).scalar() or 0
+    advance_payments = db.session.query(func.sum(Student.advance_payment)).scalar() or 0
+    total_revenue = regular_payments + monthly_fee_payments + advance_payments
+    
     total_expenses = db.session.query(func.sum(Expense.amount)).scalar() or 0
     net_profit = total_revenue - total_expenses
     
@@ -257,6 +264,9 @@ def finance():
     
     return render_template('finance/index.html',
                          total_revenue=total_revenue,
+                         regular_payments=regular_payments,
+                         monthly_fee_payments=monthly_fee_payments,
+                         advance_payments=advance_payments,
                          total_expenses=total_expenses,
                          net_profit=net_profit,
                          recent_expenses=recent_expenses)

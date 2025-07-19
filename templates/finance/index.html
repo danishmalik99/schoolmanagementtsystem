@@ -15,6 +15,11 @@
             <div class="ml-4">
                 <p class="text-sm font-medium text-gray-600">Total Revenue</p>
                 <p class="text-2xl font-semibold text-green-600">{{ total_revenue | currency }}</p>
+                <div class="text-xs text-gray-500 mt-1">
+                    Monthly Fees: {{ monthly_fee_payments | currency }} • 
+                    Advance: {{ advance_payments | currency }} • 
+                    Other: {{ regular_payments | currency }}
+                </div>
             </div>
         </div>
     </div>
@@ -39,6 +44,38 @@
             <div class="ml-4">
                 <p class="text-sm font-medium text-gray-600">Net Profit</p>
                 <p class="text-2xl font-semibold {{ 'text-green-600' if net_profit >= 0 else 'text-red-600' }}">{{ net_profit | currency }}</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Revenue Breakdown Section -->
+<div class="bg-white rounded-lg shadow mb-8">
+    <div class="p-6 border-b border-gray-200">
+        <h3 class="text-lg font-semibold text-gray-900">Revenue Breakdown</h3>
+    </div>
+    <div class="p-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="text-center">
+                <div class="text-3xl font-bold text-blue-600">{{ monthly_fee_payments | currency }}</div>
+                <div class="text-sm text-gray-600">Monthly Fee Payments</div>
+                <div class="mt-2 bg-gray-200 rounded-full h-2">
+                    <div class="bg-blue-600 h-2 rounded-full" style="width: {{ ((monthly_fee_payments / total_revenue * 100) if total_revenue > 0 else 0) }}%"></div>
+                </div>
+            </div>
+            <div class="text-center">
+                <div class="text-3xl font-bold text-green-600">{{ advance_payments | currency }}</div>
+                <div class="text-sm text-gray-600">Advance Payments</div>
+                <div class="mt-2 bg-gray-200 rounded-full h-2">
+                    <div class="bg-green-600 h-2 rounded-full" style="width: {{ ((advance_payments / total_revenue * 100) if total_revenue > 0 else 0) }}%"></div>
+                </div>
+            </div>
+            <div class="text-center">
+                <div class="text-3xl font-bold text-purple-600">{{ regular_payments | currency }}</div>
+                <div class="text-sm text-gray-600">Other Payments</div>
+                <div class="mt-2 bg-gray-200 rounded-full h-2">
+                    <div class="bg-purple-600 h-2 rounded-full" style="width: {{ ((regular_payments / total_revenue * 100) if total_revenue > 0 else 0) }}%"></div>
+                </div>
             </div>
         </div>
     </div>

@@ -1,6 +1,6 @@
 from flask_wtf import FlaskForm
-from wtforms import StringField, TextAreaField, FloatField, SelectField, IntegerField, DateTimeField, BooleanField
-from wtforms.validators import DataRequired, Email, Optional, NumberRange
+from wtforms import StringField, TextAreaField, FloatField, SelectField, IntegerField, DateTimeField, BooleanField, PasswordField
+from wtforms.validators import DataRequired, Email, Optional, NumberRange, EqualTo, Length
 from models import Category, Instructor
 
 class CategoryForm(FlaskForm):
@@ -78,3 +78,29 @@ class FeeReminderForm(FlaskForm):
         ('call', 'Phone Call')
     ])
     notes = TextAreaField('Reminder Notes')
+
+class LoginForm(FlaskForm):
+    username = StringField('Username', validators=[DataRequired()])
+    password = PasswordField('Password', validators=[DataRequired()])
+
+class UserForm(FlaskForm):
+    username = StringField('Username', validators=[DataRequired(), Length(min=3, max=80)])
+    email = StringField('Email', validators=[DataRequired(), Email()])
+    full_name = StringField('Full Name', validators=[DataRequired()])
+    password = PasswordField('Password', validators=[DataRequired(), Length(min=6)])
+    confirm_password = PasswordField('Confirm Password', validators=[
+        DataRequired(), 
+        EqualTo('password', message='Passwords must match')
+    ])
+    role = SelectField('Role', choices=[
+        ('employee', 'Employee'),
+        ('admin', 'Admin')
+    ], validators=[DataRequired()])
+
+class ChangePasswordForm(FlaskForm):
+    current_password = PasswordField('Current Password', validators=[DataRequired()])
+    new_password = PasswordField('New Password', validators=[DataRequired(), Length(min=6)])
+    confirm_password = PasswordField('Confirm Password', validators=[
+        DataRequired(), 
+        EqualTo('new_password', message='Passwords must match')
+    ])

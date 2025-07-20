@@ -1,29 +1,129 @@
-from flask import render_template, request, redirect, url_for, flash, jsonify, make_response
+from flask import render_template, request, redirect, url_for, flash, jsonify, make_response, Blueprint
+from flask_login import login_user, logout_user, login_required, current_user
 from app import app, db
-from models import Category, Student, Instructor, InstructorCategory, Payment, Expense, MonthlyFee, FeeReminder
-from forms import CategoryForm, StudentForm, InstructorForm, ExpenseForm, PaymentForm, MonthlyFeeForm, FeePaymentForm, FeeReminderForm
+from models import Category, Student, Instructor, InstructorCategory, Payment, Expense, MonthlyFee, FeeReminder, User
+from forms import CategoryForm, StudentForm, InstructorForm, ExpenseForm, PaymentForm, MonthlyFeeForm, FeePaymentForm, FeeReminderForm, LoginForm, UserForm, ChangePasswordForm
 from datetime import datetime, timedelta
 from sqlalchemy import func
 import logging
 import calendar
 
+# Authentication Routes
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    if current_user.is_authenticated:
+        return redirect(url_for('dashboard'))
+    
+    form = LoginForm()
+    if form.validate_on_submit():
+        user = User.query.filter_by(username=form.username.data).first()
+        if user and user.check_password(form.password.data):
+            if user.is_active:
+                login_user(user)
+                user.last_login = datetime.utcnow()
+                db.session.commit()
+                next_page = request.args.get('next')
+                return redirect(next_page) if next_page else redirect(url_for('dashboard'))
+            else:
+                flash('Your account is deactivated. Please contact admin.', 'error')
+        else:
+            flash('Invalid username or password.', 'error')
+    return render_template('auth/login.html', form=form)
+
+@app.route('/logout')
+@login_required
+def logout():
+    logout_user()
+    flash('You have been logged out successfully.', 'success')
+    return redirect(url_for('login'))
+
+# User Management Routes (Admin only)
+@app.route('/users')
+@login_required
+def users():
+    if not current_user.is_admin():
+        flash('You do not have permission to access this page.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    users = User.query.all()
+    return render_template('users/index.html', users=users)
+
+@app.route('/users/add', methods=['GET', 'POST'])
+@login_required
+def add_user():
+    if not current_user.is_admin():
+        flash('You do not have permission to access this page.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    form = UserForm()
+    if form.validate_on_submit():
+        # Check if username or email already exists
+        existing_user = User.query.filter(
+            (User.username == form.username.data) | 
+            (User.email == form.email.data)
+        ).first()
+        
+        if existing_user:
+            flash('Username or email already exists.', 'error')
+        else:
+            user = User(
+                username=form.username.data,
+                email=form.email.data,
+                full_name=form.full_name.data,
+                role=form.role.data
+            )
+            user.set_password(form.password.data)
+            db.session.add(user)
+            db.session.commit()
+            flash(f'User {user.username} created successfully!', 'success')
+            return redirect(url_for('users'))
+    
+    return render_template('users/add.html', form=form)
+
+@app.route('/profile')
+@login_required
+def profile():
+    return render_template('users/profile.html', user=current_user)
+
+@app.route('/change-password', methods=['GET', 'POST'])
+@login_required
+def change_password():
+    form = ChangePasswordForm()
+    if form.validate_on_submit():
+        if current_user.check_password(form.current_password.data):
+            current_user.set_password(form.new_password.data)
+            db.session.commit()
+            flash('Password changed successfully!', 'success')
+            return redirect(url_for('profile'))
+        else:
+            flash('Current password is incorrect.', 'error')
+    
+    return render_template('users/change_password.html', form=form)
+
 @app.route('/')
+@login_required
 def dashboard():
     # Calculate dashboard statistics
     total_students = Student.query.filter_by(is_active=True).count()
     total_instructors = Instructor.query.filter_by(is_active=True).count()
     
-    # Calculate total revenue from all sources
-    regular_payments = db.session.query(func.sum(Payment.amount)).scalar() or 0
-    monthly_fee_payments = db.session.query(func.sum(MonthlyFee.amount_paid)).scalar() or 0
-    advance_payments = db.session.query(func.sum(Student.advance_payment)).scalar() or 0
-    total_revenue = regular_payments + monthly_fee_payments + advance_payments
+    # Calculate financial data (only for admins)
+    total_revenue = 0
+    total_expenses = 0
+    net_profit = 0
     
-    # Calculate total expenses
-    total_expenses = db.session.query(func.sum(Expense.amount)).scalar() or 0
-    
-    # Calculate net profit
-    net_profit = total_revenue - total_expenses
+    if current_user.can_view_financial_data():
+        # Calculate total revenue from all sources
+        regular_payments = db.session.query(func.sum(Payment.amount)).scalar() or 0
+        monthly_fee_payments = db.session.query(func.sum(MonthlyFee.amount_paid)).scalar() or 0
+        advance_payments = db.session.query(func.sum(Student.advance_payment)).scalar() or 0
+        total_revenue = regular_payments + monthly_fee_payments + advance_payments
+        
+        # Calculate total expenses
+        total_expenses = db.session.query(func.sum(Expense.amount)).scalar() or 0
+        
+        # Calculate net profit
+        net_profit = total_revenue - total_expenses
     
     # Recent students (last 5)
     recent_students = Student.query.order_by(Student.admission_date.desc()).limit(5).all()
@@ -34,15 +134,18 @@ def dashboard():
                          total_revenue=total_revenue,
                          total_expenses=total_expenses,
                          net_profit=net_profit,
-                         recent_students=recent_students)
+                         recent_students=recent_students,
+                         can_view_financial=current_user.can_view_financial_data())
 
 # Category Routes
 @app.route('/categories')
+@login_required
 def categories():
     categories = Category.query.all()
     return render_template('categories/index.html', categories=categories)
 
 @app.route('/categories/add', methods=['GET', 'POST'])
+@login_required
 def add_category():
     form = CategoryForm()
     if form.validate_on_submit():
@@ -247,9 +350,14 @@ def delete_instructor(id):
     flash('Instructor deactivated successfully!', 'success')
     return redirect(url_for('instructors'))
 
-# Finance Routes
+# Finance Routes (Admin Only)
 @app.route('/finance')
+@login_required
 def finance():
+    if not current_user.can_view_financial_data():
+        flash('You do not have permission to access financial data.', 'error')
+        return redirect(url_for('dashboard'))
+    
     # Calculate financial statistics - include all revenue sources
     regular_payments = db.session.query(func.sum(Payment.amount)).scalar() or 0
     monthly_fee_payments = db.session.query(func.sum(MonthlyFee.amount_paid)).scalar() or 0
@@ -272,7 +380,12 @@ def finance():
                          recent_expenses=recent_expenses)
 
 @app.route('/finance/expense/add', methods=['GET', 'POST'])
+@login_required
 def add_expense():
+    if not current_user.can_view_financial_data():
+        flash('You do not have permission to access financial data.', 'error')
+        return redirect(url_for('dashboard'))
+    
     form = ExpenseForm()
     if form.validate_on_submit():
         expense = Expense(
